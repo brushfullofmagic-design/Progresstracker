@@ -1,0 +1,310 @@
+<!DOCTYPE html><html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Learning Progress Tracker</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+    h1, h2, h3 { margin: 10px 0; }
+    .progress-container { margin: 10px 0; }
+    .progress-label { font-weight: bold; }
+    .progress-bar-bg {
+      width: 100%;
+      background: #ddd;
+      border-radius: 10px;
+      overflow: hidden;
+      height: 20px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #4caf50;
+      text-align: center;
+      color: white;
+      line-height: 20px;
+      transition: width 0.3s ease-in-out;
+    }
+    .subject, .chapter, .topic {
+      border: 1px solid #ccc;
+      padding: 10px;
+      background: #fff;
+      margin: 10px 0;
+    }
+    .topic input[type="checkbox"] {
+      margin-right: 10px;
+    }
+    button { margin: 5px 5px 5px 0; }
+    #searchBox {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 20px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>📘 Learning Progress Tracker</h1>  <input type="text" id="searchBox" placeholder="🔍 Search topics..." oninput="render()">  <div class="progress-container">
+    <div class="progress-label">Overall Progress: <span id="overallProgress">0.00%</span></div>
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="overallBar" style="width: 0%"></div></div>
+  </div>  <div>
+    <button onclick="addSubject()">➕ Add Subject</button>
+    <button onclick="exportData()">⬇️ Export</button>
+    <button onclick="importData()">⬆️ Import</button>
+    <input type="file" id="fileInput" class="hidden" accept=".json" onchange="handleFile(event)">
+  </div>  <div id="subjectsContainer"></div>  <script>
+    let data = [];
+    let activeSubjectIndex = null;
+    let activeChapterIndex = null;
+
+    function saveData() {
+      localStorage.setItem("learningData", JSON.stringify(data));
+    }
+
+    function loadData() {
+      const local = localStorage.getItem("learningData");
+      if (local) {
+        data = JSON.parse(local);
+      }
+    }
+
+    function calculateProgress() {
+      let totalTopics = 0;
+      let completedTopics = 0;
+
+      data.forEach(subject => {
+        let subjectTopics = 0;
+        let subjectCompleted = 0;
+
+        subject.chapters.forEach(ch => {
+          let chapterCompleted = ch.topics.filter(t => t.done).length;
+          ch.progress = chapterCompleted / ch.topics.length * 100;
+          subjectTopics += ch.topics.length;
+          subjectCompleted += chapterCompleted;
+        });
+
+        subject.progress = subjectCompleted / subjectTopics * 100;
+        totalTopics += subjectTopics;
+        completedTopics += subjectCompleted;
+      });
+
+      let overall = totalTopics === 0 ? 0 : (completedTopics / totalTopics * 100);
+      document.getElementById("overallProgress").innerText = overall.toFixed(2) + "%";
+      document.getElementById("overallBar").style.width = overall.toFixed(2) + "%";
+    }
+
+    function render() {
+      const container = document.getElementById("subjectsContainer");
+      container.innerHTML = "";
+      const searchTerm = document.getElementById("searchBox").value.toLowerCase();
+
+      data.forEach((subject, si) => {
+        const subjectDiv = document.createElement("div");
+        subjectDiv.className = "subject";
+
+        const subjectHeader = document.createElement("div");
+
+        const subjectName = document.createElement("span");
+        subjectName.textContent = subject.name;
+        subjectName.style.cursor = "pointer";
+        subjectName.onclick = () => {
+          activeSubjectIndex = si;
+          activeChapterIndex = null;
+          render();
+        };
+        subjectHeader.appendChild(subjectName);
+
+        const renameSubjectBtn = document.createElement("button");
+        renameSubjectBtn.innerText = "✏️ Rename";
+        renameSubjectBtn.onclick = () => {
+          const newName = prompt("Enter new subject name:", subject.name);
+          if (newName) {
+            subject.name = newName;
+            saveData();
+            render();
+          }
+        };
+        subjectHeader.appendChild(renameSubjectBtn);
+
+        const removeSubjectBtn = document.createElement("button");
+        removeSubjectBtn.innerText = "❌ Remove";
+        removeSubjectBtn.onclick = () => {
+          if (confirm("Are you sure you want to remove this subject?")) {
+            data.splice(si, 1);
+            activeSubjectIndex = null;
+            render();
+            saveData();
+          }
+        };
+        subjectHeader.appendChild(removeSubjectBtn);
+
+        subjectDiv.appendChild(subjectHeader);
+
+        const subjectProgress = document.createElement("div");
+        subjectProgress.innerHTML = `Subject Progress: ${subject.progress?.toFixed(2) || 0}%`;
+        subjectDiv.appendChild(subjectProgress);
+
+        if (activeSubjectIndex === si) {
+          subject.chapters.forEach((chapter, ci) => {
+            const chapterDiv = document.createElement("div");
+            chapterDiv.className = "chapter";
+
+            const chapterHeader = document.createElement("div");
+
+            const chapterName = document.createElement("span");
+            chapterName.textContent = chapter.name;
+            chapterName.style.cursor = "pointer";
+            chapterName.onclick = () => {
+              activeChapterIndex = ci;
+              render();
+            };
+            chapterHeader.appendChild(chapterName);
+
+            const renameChapterBtn = document.createElement("button");
+            renameChapterBtn.innerText = "✏️ Rename";
+            renameChapterBtn.onclick = () => {
+              const newName = prompt("Enter new chapter name:", chapter.name);
+              if (newName) {
+                chapter.name = newName;
+                saveData();
+                render();
+              }
+            };
+            chapterHeader.appendChild(renameChapterBtn);
+
+            const removeChapterBtn = document.createElement("button");
+            removeChapterBtn.innerText = "❌ Remove";
+            removeChapterBtn.onclick = () => {
+              if (confirm("Remove this chapter?")) {
+                subject.chapters.splice(ci, 1);
+                activeChapterIndex = null;
+                render();
+                saveData();
+              }
+            };
+            chapterHeader.appendChild(removeChapterBtn);
+
+            chapterDiv.appendChild(chapterHeader);
+
+            const chapterProgress = document.createElement("div");
+            chapterProgress.innerHTML = `Chapter Progress: ${chapter.progress?.toFixed(2) || 0}%`;
+            chapterDiv.appendChild(chapterProgress);
+
+            if (activeChapterIndex === ci) {
+              chapter.topics.forEach((topic, ti) => {
+                if (searchTerm && !topic.name.toLowerCase().includes(searchTerm)) return;
+                const topicDiv = document.createElement("div");
+                topicDiv.className = "topic";
+
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.checked = topic.done;
+                checkbox.onchange = e => {
+                  topic.done = e.target.checked;
+                  saveData();
+                  render();
+                };
+
+                const topicName = document.createElement("span");
+                topicName.textContent = topic.name;
+
+                const renameTopicBtn = document.createElement("button");
+                renameTopicBtn.innerText = "✏️ Rename";
+                renameTopicBtn.onclick = () => {
+                  const newName = prompt("Enter new topic name:", topic.name);
+                  if (newName) {
+                    topic.name = newName;
+                    saveData();
+                    render();
+                  }
+                };
+
+                const removeTopicBtn = document.createElement("button");
+                removeTopicBtn.innerText = "❌ Remove";
+                removeTopicBtn.onclick = () => {
+                  if (confirm("Remove this topic?")) {
+                    chapter.topics.splice(ti, 1);
+                    saveData();
+                    render();
+                  }
+                };
+
+                topicDiv.appendChild(checkbox);
+                topicDiv.appendChild(topicName);
+                topicDiv.appendChild(renameTopicBtn);
+                topicDiv.appendChild(removeTopicBtn);
+                chapterDiv.appendChild(topicDiv);
+              });
+
+              const addTopicBtn = document.createElement("button");
+              addTopicBtn.innerText = "➕ Add Topic";
+              addTopicBtn.onclick = () => {
+                chapter.topics.push({ name: "New Topic", done: false });
+                saveData();
+                render();
+              };
+              chapterDiv.appendChild(addTopicBtn);
+            }
+
+            subjectDiv.appendChild(chapterDiv);
+          });
+
+          const addChapterBtn = document.createElement("button");
+          addChapterBtn.innerText = "➕ Add Chapter";
+          addChapterBtn.onclick = () => {
+            subject.chapters.push({ name: "New Chapter", topics: [] });
+            saveData();
+            render();
+          };
+          subjectDiv.appendChild(addChapterBtn);
+        }
+
+        container.appendChild(subjectDiv);
+      });
+
+      calculateProgress();
+    }
+
+    function addSubject() {
+      data.push({ name: "New Subject", chapters: [] });
+      saveData();
+      render();
+    }
+
+    function exportData() {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "learning_progress.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importData() {
+      document.getElementById("fileInput").click();
+    }
+
+    function handleFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          data = JSON.parse(e.target.result);
+          saveData();
+          activeSubjectIndex = null;
+          activeChapterIndex = null;
+          render();
+        } catch (err) {
+          alert("Invalid JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    loadData();
+    render();
+  </script></body>
+</html>
